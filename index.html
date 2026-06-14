@@ -1,0 +1,82 @@
+export interface GroceryItem {
+  id: string;
+  name: string;
+  quantity: string;
+  department: "Halal Butcher" | "Fresh Produce" | "Spices & Grains" | "World Groceries" | "Homeware";
+  estimatedPrice?: number; // In GBP
+  addedFromRecipe?: string;
+  isCustom?: boolean;
+  completed?: boolean;
+}
+
+export interface ButcherSelection {
+  meatType: "English Lamb" | "Grain-Fed Beef" | "Tender Goat/Mutton" | "Fresh Chicken";
+  cut: string;
+  weightKg: number;
+  preparation: "Whole" | "Diced (with bone)" | "Boneless chunks" | "Curry Cut" | "Steaks" | "Minced";
+  customNotes: string;
+}
+
+export interface RecipeIngredient {
+  name: string;
+  quantity: string;
+  department: "Halal Butcher" | "Fresh Produce" | "Spices & Grains" | "World Groceries" | "Homeware";
+}
+
+export interface RecipeData {
+  title: string;
+  origin: string;
+  description: string;
+  prepTime: string;
+  cookTime: string;
+  servings: number;
+  difficulty: string;
+  ingredients: RecipeIngredient[];
+  instructions: string[];
+  chefTips: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: string;
+}
+
+export const DEPARTMENT_COLORS = {
+  "Halal Butcher": {
+    bg: "bg-red-50 text-red-700 border-red-200",
+    badge: "bg-red-100 text-red-800",
+    accent: "border-red-500",
+    text: "text-red-800",
+    iconColor: "#B91C1C"
+  },
+  "Fresh Produce": {
+    bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    badge: "bg-emerald-100 text-emerald-800",
+    accent: "border-emerald-500",
+    text: "text-emerald-800",
+    iconColor: "#047857"
+  },
+  "Spices & Grains": {
+    bg: "bg-amber-50 text-amber-700 border-amber-200",
+    badge: "bg-amber-100 text-amber-800",
+    accent: "border-amber-500",
+    text: "text-amber-800",
+    iconColor: "#B45309"
+  },
+  "World Groceries": {
+    bg: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    badge: "bg-indigo-100 text-indigo-800",
+    accent: "border-indigo-500",
+    text: "text-indigo-800",
+    iconColor: "#4338CA"
+  },
+  "Homeware": {
+    bg: "bg-stone-50 text-stone-700 border-stone-200",
+    badge: "bg-stone-100 text-stone-800",
+    accent: "border-stone-500",
+    text: "text-stone-800",
+    iconColor: "#44403C"
+  }
+};

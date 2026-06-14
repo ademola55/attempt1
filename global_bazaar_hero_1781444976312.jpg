@@ -1,0 +1,1189 @@
+import { useState, useEffect, useRef, FormEvent } from "react";
+import { 
+  ShoppingBag, 
+  Scissors, 
+  Sparkles, 
+  MessageSquare, 
+  MapPin, 
+  Phone, 
+  Clock, 
+  ParkingCircle, 
+  Plus, 
+  Check, 
+  Trash2, 
+  Minus, 
+  ChevronRight, 
+  ChefHat, 
+  CheckSquare, 
+  Square, 
+  Printer, 
+  Share2, 
+  CheckCircle2, 
+  ArrowRight,
+  UtensilsCrossed,
+  HelpCircle,
+  Menu,
+  X
+} from "lucide-react";
+import AisleBrowser from "./components/AisleBrowser";
+import ButcherOrder from "./components/ButcherOrder";
+import { GroceryItem, RecipeData, ChatMessage, DEPARTMENT_COLORS } from "./types";
+import { motion, AnimatePresence } from "motion/react";
+
+export default function App() {
+  // Navigation & Shopping Tab State
+  const [activeTab, setActiveTab] = useState<"aisles" | "butcher" | "recipe" | "chat">("aisles");
+  
+  // Shopping list loaded from localStorage
+  const [shoppingList, setShoppingList] = useState<GroceryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem("gmb_shopping_list");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Custom single item form inside Sidebar
+  const [customItemName, setCustomItemName] = useState("");
+  const [customItemDept, setCustomItemDept] = useState<GroceryItem["department"]>("World Groceries");
+  const [customItemQty, setCustomItemQty] = useState("1 unit");
+
+  // Recipe Generator State
+  const [recipeQuery, setRecipeQuery] = useState("");
+  const [dietary, setDietary] = useState("No Restrictions");
+  const [activeRecipe, setActiveRecipe] = useState<RecipeData | null>(null);
+  const [recipeLoading, setRecipeLoading] = useState(false);
+  const [recipeError, setRecipeError] = useState<string | null>(null);
+
+  // Chat Assistant State
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
+    return [
+      {
+        id: "welcome",
+        role: "assistant",
+        content: "Salam Alaikum! Welcome to Global Bazaar Manchester at 88-94 Stretford Road, Hulme. Established in 2009, we stock over 4,000 product lines of premium world foods. Our store and butcher counters are 100% Halal-certified throughout! How can I help you discover authentic ingredients, design mouthwatering recipes, or prep your custom butcher cut today?",
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }
+    ];
+  });
+  const [chatInput, setChatInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // UI state for Find Store modal & alerts
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [alertMsg, setAlertMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  // Auto-scroll chat to bottom
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages, chatLoading]);
+
+  // Persist Shopping List
+  useEffect(() => {
+    localStorage.setItem("gmb_shopping_list", JSON.stringify(shoppingList));
+  }, [shoppingList]);
+
+  // Alert handler Helper
+  const triggerAlert = (text: string, type: "success" | "error" = "success") => {
+    setAlertMsg({ text, type });
+    setTimeout(() => setAlertMsg(null), 3000);
+  };
+
+  // List Modification handlers
+  const handleAddItem = (item: Omit<GroceryItem, "id" | "completed">) => {
+    const newItem: GroceryItem = {
+      ...item,
+      id: crypto.randomUUID(),
+      completed: false
+    };
+    setShoppingList(prev => [newItem, ...prev]);
+    triggerAlert(`"${item.name}" added to list!`);
+  };
+
+  const toggleItemCompleted = (id: string) => {
+    setShoppingList(prev => prev.map(item => 
+      item.id === id ? { ...item, completed: !item.completed } : item
+    ));
+  };
+
+  const deleteItem = (id: string) => {
+    setShoppingList(prev => prev.filter(item => item.id !== id));
+  };
+
+  const clearCompletedItems = () => {
+    setShoppingList(prev => prev.filter(item => !item.completed));
+    triggerAlert("Cleared completed items");
+  };
+
+  const clearAllItems = () => {
+    if (window.confirm("Are you sure you want to empty your basket?")) {
+      setShoppingList([]);
+      triggerAlert("Basket emptied");
+    }
+  };
+
+  // Add custom manual item
+  const handleAddCustomItem = (e: FormEvent) => {
+    e.preventDefault();
+    if (!customItemName.trim()) return;
+
+    handleAddItem({
+      name: customItemName.trim(),
+      quantity: customItemQty || "1 unit",
+      department: customItemDept,
+      estimatedPrice: 2.50, // Default estimated price
+      isCustom: true
+    });
+
+    setCustomItemName("");
+    setCustomItemQty("1 unit");
+  };
+
+  // Generate Recipe via API
+  const handleGenerateRecipe = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!recipeQuery.trim()) return;
+
+    setRecipeLoading(true);
+    setRecipeError(null);
+    setActiveRecipe(null);
+
+    try {
+      const res = await fetch("/api/recipe/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dishQuery: recipeQuery.trim(),
+          dietaryPreference: dietary === "No Restrictions" ? "" : dietary
+        })
+      });
+
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || "Failed to generate recipe.");
+      }
+
+      const data: RecipeData = await res.json();
+      setActiveRecipe(data);
+    } catch (err: any) {
+      setRecipeError(err.message || "Something went wrong. Please verify your GEMINI_API_KEY.");
+    } finally {
+      setRecipeLoading(false);
+    }
+  };
+
+  // Quick recipe suggestions
+  const handleQuickRecipe = (query: string) => {
+    setRecipeQuery(query);
+    setTimeout(() => {
+      const simEvent = { preventDefault: () => {} };
+      // Trigged indirectly
+    });
+  };
+
+  // Master Chef "Add All Ingredients" helper
+  const handleAddAllRecipeIngredients = () => {
+    if (!activeRecipe) return;
+    
+    activeRecipe.ingredients.forEach(ing => {
+      // Avoid duplicate clean checks
+      const alreadyHave = shoppingList.some(
+        item => item.name.toLowerCase() === ing.name.toLowerCase() && !item.completed
+      );
+      if (!alreadyHave) {
+        setShoppingList(prev => [
+          {
+            id: crypto.randomUUID(),
+            name: ing.name,
+            quantity: ing.quantity,
+            department: ing.department,
+            estimatedPrice: ing.department === "Halal Butcher" ? 9.99 : 1.99,
+            addedFromRecipe: activeRecipe.title,
+            completed: false
+          },
+          ...prev
+        ]);
+      }
+    });
+
+    triggerAlert(`Ingredients from "${activeRecipe.title}" added to your basket!`);
+  };
+
+  // Send message to Store Assistant Chat
+  const handleSendChatMessage = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim() || chatLoading) return;
+
+    const userMsg = chatInput.trim();
+    setChatInput("");
+    
+    const userMessageObj: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: userMsg,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+
+    setChatMessages(prev => [...prev, userMessageObj]);
+    setChatLoading(true);
+
+    try {
+      // Build history context (last 6 messages)
+      const sanitizedHistory = chatMessages.slice(-6).map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }));
+
+      const res = await fetch("/api/assistant/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userMsg,
+          chatHistory: sanitizedHistory
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error("Assistant is currently stocking shelves. Please try again!");
+      }
+
+      const data = await res.json();
+      
+      const assistantMessageObj: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: data.reply,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      setChatMessages(prev => [...prev, assistantMessageObj]);
+    } catch (err: any) {
+      const errorMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: "Oh, so sorry my friend! I lost signal near our thick homeware cold room shelf. Could you repeat that or ask about our halal lamb/spices again?",
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      setChatMessages(prev => [...prev, errorMsg]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  // Calculate sum total of basket
+  const totalBasketCost = shoppingList.reduce((acc, curr) => {
+    if (curr.completed) return acc;
+    return acc + (curr.estimatedPrice || 0);
+  }, 0);
+
+  // Group shopping list items by department
+  const groupedList = shoppingList.reduce((acc, item) => {
+    if (!acc[item.department]) {
+      acc[item.department] = [];
+    }
+    acc[item.department].push(item);
+    return acc;
+  }, {} as Record<GroceryItem["department"], GroceryItem[]>);
+
+  return (
+    <div className="min-h-screen bg-[#FAF9F6] text-[#1A1A1A] font-sans flex flex-col selection:bg-[#E9EDC9] selection:text-[#1B4332]">
+      
+      {/* 1. TOP ANNOUNCEMENT BAR (Theme: #1B4332) */}
+      <div id="top-announcement" className="bg-[#1B4332] text-[#FAF9F6] py-2 px-4 md:px-8 flex flex-col sm:flex-row justify-between items-center text-xs font-semibold tracking-widest uppercase gap-1">
+        <span>🏪 Hulme superstore open: Mon-Fri 8am-9pm | Sat 7:30am-9:30pm | Sun 9am-8pm</span>
+        <span className="flex items-center gap-1.5">
+          <ParkingCircle className="w-4 h-4 text-[#D4A373]" />
+          Free On-Site Car Park (Stretford Road, Hulme)
+        </span>
+      </div>
+
+      {/* 2. MAIN HEADER SECTION */}
+      <header id="main-header" className="bg-white px-4 md:px-10 py-5 flex flex-col md:flex-row justify-between items-center border-b border-stone-200/80 gap-4">
+        {/* Title */}
+        <div className="flex flex-col text-center md:text-left">
+          <h1 className="text-3xl font-extrabold tracking-tighter text-[#1B4332] flex items-center justify-center md:justify-start gap-2">
+            GLOBAL BAZAAR
+          </h1>
+          <span className="text-[10px] tracking-[0.3em] font-bold text-stone-400 uppercase">
+            Manchester · 88-94 Stretford Road, Hulme
+          </span>
+        </div>
+
+        {/* Dynamic Navigation Tabs */}
+        <nav className="flex flex-wrap justify-center gap-2 md:gap-4 bg-stone-50 p-1.5 rounded-2xl border border-stone-100">
+          <button
+            onClick={() => setActiveTab("aisles")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+              activeTab === "aisles"
+                ? "bg-[#1B4332] text-white shadow-sm"
+                : "text-stone-600 hover:text-[#1B4332] hover:bg-stone-100"
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            Stock Aisles
+          </button>
+          
+          <button
+            onClick={() => setActiveTab("butcher")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+              activeTab === "butcher"
+                ? "bg-[#1B4332] text-white shadow-sm"
+                : "text-stone-600 hover:text-[#1B4332] hover:bg-stone-100"
+            }`}
+          >
+            <Scissors className="w-3.5 h-3.5" />
+            Butcher Counter
+          </button>
+
+          <button
+            onClick={() => setActiveTab("recipe")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+              activeTab === "recipe"
+                ? "bg-[#1B4332] text-white shadow-sm"
+                : "text-stone-600 hover:text-[#1B4332] hover:bg-stone-100"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Recipe Generator
+          </button>
+
+          <button
+            onClick={() => setActiveTab("chat")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+              activeTab === "chat"
+                ? "bg-[#1B4332] text-white shadow-sm"
+                : "text-stone-600 hover:text-[#1B4332] hover:bg-stone-100"
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            Ask Farhan (AI)
+          </button>
+        </nav>
+
+        {/* Locate Store Button */}
+        <button 
+          onClick={() => setShowLocationModal(true)}
+          className="bg-[#D4A373] text-white px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider hover:bg-[#c39262] shadow-sm transition active:scale-95 cursor-pointer"
+        >
+          Find Our Store
+        </button>
+      </header>
+
+      {/* 3. HERO / SPOTLIGHT BANNER */}
+      <section className="relative overflow-hidden bg-[#E9EDC9]/30 border-b border-[#CCD5AE]/40 py-8 px-4 md:px-10">
+        <div className="absolute inset-0 bg-cover bg-center brightness-[0.97]" style={{ backgroundImage: `url('/src/assets/images/global_bazaar_hero_1781444976312.jpg')` }}></div>
+        <div className="absolute inset-0 bg-gradient-to-r from-[#FAF9F6] via-[#FAF9F6]/95 to-transparent"></div>
+
+        <div className="relative max-w-7xl mx-auto flex flex-col md:flex-row gap-8 items-center justify-between">
+          <div className="max-w-2xl text-stone-800">
+            {/* Tagline */}
+            <span className="inline-block bg-[#E9EDC9] text-[#1B4332] px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-widest mb-3 italic">
+              Est. Manchester 2009
+            </span>
+            <h2 className="text-4xl md:text-5xl font-light tracking-tight leading-[1.1] text-stone-900 mb-4">
+              A World of <span className="font-bold text-[#1B4332] border-b-3 border-[#D4A373]">Flavor</span> in the Heart of Hulme.
+            </h2>
+            <p className="text-stone-600 text-sm md:text-base leading-relaxed mb-6 max-w-lg">
+              Explore Manchester's largest independent ethnic superstore specializing in rich halal meats, exotic fresh seafood, yams & plantains, imported spice libraries, and premium brands from Asia, East Europe, and the Caribbean.
+            </p>
+
+            {/* Micro Stats */}
+            <div className="flex gap-6">
+              <div className="flex flex-col border-l-2 border-[#D4A373] pl-4">
+                <span className="text-xl font-bold text-[#1B4332]">4,000+</span>
+                <span className="text-[9px] uppercase text-stone-500 font-bold tracking-wider">Product Lines</span>
+              </div>
+              <div className="flex flex-col border-l-2 border-[#D4A373] pl-4">
+                <span className="text-xl font-bold text-red-700">100% Halal</span>
+                <span className="text-[9px] uppercase text-stone-500 font-bold tracking-wider"> Halal-Certified Throughout</span>
+              </div>
+              <div className="flex flex-col border-l-2 border-[#D4A373] pl-4">
+                <span className="text-xl font-bold text-emerald-800">7 Days</span>
+                <span className="text-[9px] uppercase text-stone-500 font-bold tracking-wider">Community First</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Info Box */}
+          <div className="hidden lg:block bg-white/90 backdrop-blur-sm shadow-xl rounded-2xl p-5 border border-[#CCD5AE]/40 w-80 text-xs text-stone-700">
+            <span className="font-bold text-[#1B4332] uppercase tracking-wider block mb-2 text-[10px]">📍 Hulme Superstore</span>
+            <p className="font-semibold text-stone-900 mb-1">Global Bazaar Manchester</p>
+            <p className="mb-3">88-94 Stretford Road, Hulme, Manchester</p>
+            
+            <span className="font-bold text-[#1B4332] uppercase tracking-wider block mb-1 text-[10px]">📞 Contact Support</span>
+            <p className="font-mono mb-3">+44 161 226-0909</p>
+
+            <div className="bg-[#1B4332] text-white p-2.5 rounded-lg flex items-center justify-between font-semibold">
+              <span>Halal Certification Status</span>
+              <span className="bg-emerald-500 text-white px-2 py-0.5 rounded text-[9px] tracking-wider font-bold">100% CERTIFIED</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ALERT TOAST NOTIFICATION */}
+      <AnimatePresence>
+        {alertMsg && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-2xl border text-sm font-semibold flex items-center gap-2 ${
+              alertMsg.type === "success" 
+                ? "bg-[#1B4332] text-white border-emerald-800" 
+                : "bg-red-800 text-white border-red-950"
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#D4A373]" />
+            {alertMsg.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 4. MAIN CONTENT AREA GRID Layout */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        
+        {/* LEFT COLUMN: ACTIVE INTERACTIVE TABS (Col-span 7) */}
+        <section className="lg:col-span-7 space-y-6">
+          <AnimatePresence mode="wait">
+            
+            {/* TAB: AISLE STOCK BROWSER */}
+            {activeTab === "aisles" && (
+              <motion.div
+                key="aisles"
+                initial={{ opacity: 0, x: -15 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 15 }}
+                transition={{ duration: 0.2 }}
+              >
+                <AisleBrowser 
+                  onAddToShoppingList={handleAddItem} 
+                  shoppingList={shoppingList} 
+                />
+              </motion.div>
+            )}
+
+            {/* TAB: CUSTOM BUTCHER ORDER TICKET TABS */}
+            {activeTab === "butcher" && (
+              <motion.div
+                key="butcher"
+                initial={{ opacity: 0, x: -15 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 15 }}
+                transition={{ duration: 0.2 }}
+              >
+                <ButcherOrder onAddToShoppingList={handleAddItem} />
+              </motion.div>
+            )}
+
+            {/* TAB: AI RECIPE GENERATOR */}
+            {activeTab === "recipe" && (
+              <motion.div
+                key="recipe"
+                initial={{ opacity: 0, x: -15 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 15 }}
+                transition={{ duration: 0.2 }}
+                className="bg-white rounded-3xl border border-stone-100 shadow-xl p-6 md:p-8"
+              >
+                <div>
+                  <h2 className="text-2xl font-semibold text-stone-900 tracking-tight flex items-center gap-2">
+                    <UtensilsCrossed className="w-6 h-6 text-[#1B4332]" />
+                    AI Global Flavor Recipe Planner
+                  </h2>
+                  <p className="text-stone-500 text-sm mt-1">
+                    Enter any world dish and Gemini AI will curate an authentic recipe with ingredients sorted by Global Bazaar's actual aisles!
+                  </p>
+                </div>
+
+                {/* Form */}
+                <form onSubmit={handleGenerateRecipe} className="mt-6 flex flex-col sm:flex-row gap-3">
+                  <div className="flex-1 relative">
+                    <input
+                      type="text"
+                      placeholder="e.g. Authentic Lamb Biryani, Mutton Shakshuka, Jollof Rice..."
+                      value={recipeQuery}
+                      onChange={(e) => setRecipeQuery(e.target.value)}
+                      className="w-full bg-stone-50 border border-stone-200 text-stone-800 placeholder-stone-400 pl-4 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#1B4332] transition"
+                      required
+                    />
+                  </div>
+
+                  <div className="w-full sm:w-48">
+                    <select
+                      value={dietary}
+                      onChange={(e) => setDietary(e.target.value)}
+                      className="w-full bg-stone-50 border border-stone-200 text-stone-800 rounded-xl px-3 py-2.5 text-sm focus:ring-[#1B4332] focus:ring-2 focus:outline-none"
+                    >
+                      <option value="No Restrictions">All/No Restrictions</option>
+                      <option value="Halal Only">Strictly Halal Cuts</option>
+                      <option value="Vegetarian">Vegetarian Cuisine</option>
+                      <option value="Vegan">Vegan Only</option>
+                      <option value="Gluten-Free">Gluten-Free Only</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={recipeLoading}
+                    className="bg-[#1B4332] hover:bg-opacity-95 text-white rounded-xl px-6 py-2.5 text-sm font-bold shadow-md cursor-pointer transition flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {recipeLoading ? (
+                      <span className="flex items-center gap-2">
+                        <span className="w-4 h-4 border-2 border-white border-t-transparent animate-spin rounded-full"></span>
+                        Consulting Chef...
+                      </span>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4 text-[#D4A373]" />
+                        Generate
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Quick Ideas */}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-stone-400 font-medium">Quick Suggestions:</span>
+                  {[
+                    "Hulme Mutton Curry",
+                    "Authentic Lamb Biryani",
+                    "Spicy Jollof Rice",
+                    "Creamy Turkish Shakshuka",
+                    "Mutton Karahi",
+                  ].map(topic => (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => setRecipeQuery(topic)}
+                      className="text-stone-600 bg-stone-50 hover:bg-[#E9EDC9] hover:text-[#1B4332] px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-100 transition cursor-pointer"
+                    >
+                      {topic}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Loading / Error States */}
+                {recipeLoading && (
+                  <div className="mt-8 text-center py-12 bg-stone-50 rounded-2xl border border-dashed border-stone-200 space-y-3">
+                    <div className="w-10 h-10 border-4 border-[#1B4332] border-t-transparent animate-spin rounded-full mx-auto"></div>
+                    <p className="text-stone-600 font-medium text-sm">Consulting the Store AI Recipe Archives...</p>
+                    <p className="text-stone-400 text-xs">Our assistant is indexing ingredients from the butcher and veggie aisles.</p>
+                  </div>
+                )}
+
+                {recipeError && (
+                  <div className="mt-6 p-4 bg-red-50 text-red-800 rounded-2xl border border-red-100 text-sm">
+                    <p className="font-bold">Culinary Connection Issue:</p>
+                    <p className="mt-1">{recipeError}</p>
+                    <p className="text-xs text-red-600 mt-2">Make sure you have saved your Gemini API Key in the secrets panel.</p>
+                  </div>
+                )}
+
+                {/* ACTIVE RECIPE DISPLAY */}
+                {activeRecipe && !recipeLoading && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-8 space-y-6 pt-6 border-t border-stone-100"
+                  >
+                    {/* Header Details */}
+                    <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="bg-[#E9EDC9] text-[#1B4332] font-semibold text-[10px] px-2.5 py-0.5 rounded uppercase tracking-wider">
+                            Origin: {activeRecipe.origin || "Global Fusion"}
+                          </span>
+                          <span className="text-xs text-stone-400 font-medium">Difficulty: {activeRecipe.difficulty}</span>
+                        </div>
+                        <h3 className="text-2xl font-bold text-[#1B4332] mt-1">{activeRecipe.title}</h3>
+                        <p className="text-stone-500 text-xs mt-1 italic">{activeRecipe.description}</p>
+                      </div>
+
+                      {/* Quick Meta Stats */}
+                      <div className="flex gap-3 bg-stone-50 p-3 rounded-xl border border-stone-100 font-mono text-center text-stone-700">
+                        <div className="px-2">
+                          <span className="block text-[10px] text-stone-400 uppercase font-sans font-bold">Prep</span>
+                          <span className="text-xs font-bold">{activeRecipe.prepTime}</span>
+                        </div>
+                        <div className="border-l border-stone-200 px-2">
+                          <span className="block text-[10px] text-stone-400 uppercase font-sans font-bold">Cook</span>
+                          <span className="text-xs font-bold">{activeRecipe.cookTime}</span>
+                        </div>
+                        <div className="border-l border-stone-200 px-2">
+                          <span className="block text-[10px] text-stone-400 uppercase font-sans font-bold">Yields</span>
+                          <span className="text-xs font-bold">{activeRecipe.servings || 4} Portions</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Master Action: Add All Ingredients split */}
+                    <div className="bg-[#E9EDC9]/35 border border-[#CCD5AE]/60 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+                      <div className="text-xs text-[#1B4332]">
+                        <p className="font-bold">Shopping Helper Mode Active</p>
+                        <p className="opacity-80">This recipe lists exact matches inside our Hulme store shelves!</p>
+                      </div>
+                      <button
+                        onClick={handleAddAllRecipeIngredients}
+                        className="bg-[#1B4332] text-white hover:bg-opacity-95 text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add All to Basket
+                      </button>
+                    </div>
+
+                    {/* Grid of Ingredients Sorted by Store Department */}
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-widest text-[#1B4332] mb-3">
+                        📋 Authentic Ingredients & Department Locations
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {activeRecipe.ingredients.map((ing, i) => {
+                          const colors = DEPARTMENT_COLORS[ing.department] || DEPARTMENT_COLORS["World Groceries"];
+                          const isAdded = shoppingList.some(item => 
+                            item.name.toLowerCase() === ing.name.toLowerCase() && !item.completed
+                          );
+
+                          return (
+                            <div 
+                              key={i} 
+                              className={`p-3 rounded-xl border flex items-center justify-between text-xs transition ${
+                                isAdded ? "bg-stone-50 border-stone-200 opacity-60" : "bg-white border-stone-100 hover:border-[#1B4332]/20"
+                              }`}
+                            >
+                              <div>
+                                <span className="font-bold text-stone-800 block">{ing.name}</span>
+                                <span className={`text-[9px] font-semibold tracking-wider font-mono px-1.5 py-0.5 rounded inline-block mt-1 ${colors.badge}`}>
+                                  {ing.department} • Quantity: {ing.quantity}
+                                </span>
+                              </div>
+
+                              <button
+                                onClick={() => handleAddItem({
+                                  name: ing.name,
+                                  quantity: ing.quantity,
+                                  department: ing.department,
+                                  estimatedPrice: ing.department === "Halal Butcher" ? 9.99 : 1.99,
+                                  addedFromRecipe: activeRecipe.title
+                                })}
+                                disabled={isAdded}
+                                className={`p-1.5 rounded-lg border cursor-pointer transition ${
+                                  isAdded 
+                                    ? "bg-stone-100 border-stone-200 text-stone-400" 
+                                    : "bg-stone-50 hover:bg-[#E9EDC9] text-stone-600 hover:text-[#1B4332] border-stone-200"
+                                }`}
+                                title={isAdded ? "Added to basket" : "Add to basket"}
+                              >
+                                {isAdded ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Step-by-Step cooking instructions */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-bold uppercase tracking-widest text-[#1B4332]">
+                        🔥 Culinary Master Preparation Steps
+                      </h4>
+                      <ol className="space-y-2.5">
+                        {activeRecipe.instructions.map((step, idx) => (
+                          <li key={idx} className="flex gap-3 text-xs leading-relaxed text-stone-700">
+                            <span className="flex-shrink-0 w-5 h-5 rounded-full bg-[#1B4332] text-white flex items-center justify-center font-bold text-[10px] mt-0.5">
+                              {idx + 1}
+                            </span>
+                            <p>{step}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    {/* Store Manager Chef Tip */}
+                    {activeRecipe.chefTips && (
+                      <div className="bg-[#D4A373]/5 border-l-4 border-[#D4A373] p-4 rounded-r-xl">
+                        <span className="text-xs uppercase font-bold text-[#c39262] block">💡 Farhan's Hulme Kitchen Tip</span>
+                        <p className="text-stone-700 text-xs italic mt-1 leading-relaxed">
+                          "{activeRecipe.chefTips}"
+                        </p>
+                      </div>
+                    )}
+
+                  </motion.div>
+                )}
+              </motion.div>
+            )}
+
+            {/* TAB: STORE MANAGER CHAT ASSISTANT */}
+            {activeTab === "chat" && (
+              <motion.div
+                key="chat"
+                initial={{ opacity: 0, x: -15 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 15 }}
+                transition={{ duration: 0.2 }}
+                className="bg-white rounded-3xl border border-stone-100 shadow-xl overflow-hidden flex flex-col h-[580px]"
+              >
+                {/* Chat Header */}
+                <div className="bg-[#1B4332] p-4 flex items-center justify-between text-white border-b border-stone-100">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-[#E9EDC9] flex items-center justify-center text-[#1B4332] font-extrabold text-base border-2 border-white">
+                      💡
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-sm leading-none">Farhan @ Global Bazaar</h3>
+                      <span className="text-[10px] text-[#E9EDC9] tracking-wider uppercase font-semibold">Store Manager & Master Chef</span>
+                    </div>
+                  </div>
+                  {/* Active indicators */}
+                  <div className="flex items-center gap-1.5 bg-emerald-900/50 px-2.5 py-1 rounded-full border border-emerald-800">
+                    <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
+                    <span className="text-[9px] font-bold tracking-widest text-[#E9EDC9]">LIVE CHAT</span>
+                  </div>
+                </div>
+
+                {/* Question Tips */}
+                <div className="bg-stone-50 border-b border-stone-100 px-4 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none text-[11px] text-stone-600 font-medium">
+                  <span className="text-stone-400 flex-shrink-0 text-[10px] uppercase font-bold">Ask about:</span>
+                  {[
+                    "Searing mutton chops",
+                    "Do you stock fresh scotch bonnet?",
+                    "Chapati soft flour",
+                    "Aisles layout guide"
+                  ].map(topic => (
+                    <button
+                      key={topic}
+                      onClick={() => setChatInput(topic)}
+                      className="bg-white px-2.5 py-1 rounded-md border border-stone-200 hover:border-[#1B4332] hover:bg-stone-50 transition cursor-pointer whitespace-nowrap"
+                    >
+                      {topic}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Messages Panel */}
+                <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+                  {chatMessages.map((msg) => {
+                    const isManager = msg.role === "assistant";
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex gap-3 max-w-[85%] ${isManager ? "mr-auto" : "ml-auto flex-row-reverse"}`}
+                      >
+                        {/* Avatar */}
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                          isManager 
+                            ? "bg-[#1B4332] text-[#E9EDC9]" 
+                            : "bg-[#D4A373] text-white"
+                        }`}>
+                          {isManager ? "F" : "U"}
+                        </div>
+
+                        {/* Content */}
+                        <div className="block">
+                          <div className={`px-4 py-3 rounded-2xl text-xs space-y-1.5 leading-relaxed shadow-sm border ${
+                            isManager
+                              ? "bg-white border-stone-200/60 text-stone-800"
+                              : "bg-[#1B4332] text-white border-[#1B4332]"
+                          }`}>
+                            <p className="whitespace-pre-line">{msg.content}</p>
+                          </div>
+                          <span className={`text-[9px] mt-1 font-mono block text-stone-400 ${!isManager ? "text-right" : ""}`}>
+                            {msg.timestamp}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Processing model */}
+                  {chatLoading && (
+                    <div className="flex gap-3 max-w-[80%] mr-auto">
+                      <div className="w-8 h-8 rounded-full bg-[#1B4332] text-[#E9EDC9] flex items-center justify-center text-xs font-bold">
+                        F
+                      </div>
+                      <div className="bg-stone-50 border border-stone-200 text-stone-500 rounded-2xl px-4 py-2.5 text-xs flex items-center gap-2">
+                        <span className="flex space-x-1">
+                          <span className="w-1.5 h-1.5 bg-stone-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                          <span className="w-1.5 h-1.5 bg-stone-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                          <span className="w-1.5 h-1.5 bg-stone-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                        </span>
+                        <span>Farhan is looking up stock shelves...</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* Input Fields */}
+                <form 
+                  onSubmit={handleSendChatMessage} 
+                  className="bg-stone-50 p-4 border-t border-stone-200/60 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Ask about stocks, spices, parking, meat preps..."
+                    className="flex-1 bg-white border border-stone-200 text-stone-800 placeholder-stone-400 px-4 py-2.5 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-[#1B4332]"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={chatLoading || !chatInput.trim()}
+                    className="bg-[#1B4332] hover:bg-[#133024] text-white font-bold uppercase tracking-wider text-xs px-5 py-2.5 rounded-xl shadow transition cursor-pointer disabled:opacity-40"
+                  >
+                    Send
+                  </button>
+                </form>
+              </motion.div>
+            )}
+
+          </AnimatePresence>
+        </section>
+
+        {/* RIGHT COLUMN: PERMANENT DURABLE SHOPPING BASKET / CHECKLIST (Col-span 5) */}
+        <section className="lg:col-span-5 sticky top-6 bg-white rounded-3xl border border-stone-100 shadow-xl p-6 relative overflow-hidden">
+          {/* Subtle gold decoration pattern */}
+          <div className="absolute top-0 right-0 w-24 h-24 bg-[#D4A373]/5 rounded-bl-full pointer-events-none"></div>
+
+          {/* Heading */}
+          <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+            <div>
+              <h2 className="text-lg font-bold text-stone-900 tracking-tight flex items-center gap-1.5">
+                <ShoppingBag className="w-5 h-5 text-[#1B4332]" />
+                Superstore Basket Checklist
+              </h2>
+              <span className="text-[11px] text-stone-400 mt-0.5 block">Your custom visit list & recipe ingredients</span>
+            </div>
+            
+            <span className="bg-[#1B4332] text-white px-2.5 py-1 rounded-full text-xs font-mono font-bold">
+              {shoppingList.filter(item => !item.completed).length} items
+            </span>
+          </div>
+
+          {/* Custom manual item insertion form */}
+          <form onSubmit={handleAddCustomItem} className="mt-4 bg-stone-50/70 rounded-2xl p-3 border border-stone-100 flex flex-col gap-2">
+            <span className="text-[10px] uppercase font-bold text-[#1B4332] tracking-wider block">Add Custom Item Quick</span>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="e.g. Garlic, Tilda Rice, Lamb ribs..."
+                value={customItemName}
+                onChange={(e) => setCustomItemName(e.target.value)}
+                className="flex-1 bg-white border border-stone-200 text-stone-800 placeholder-stone-400 px-3 py-1.5 rounded-lg text-xs focus:ring-[#1B4332] focus:ring-1 focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="QTY"
+                value={customItemQty}
+                onChange={(e) => setCustomItemQty(e.target.value)}
+                className="w-16 bg-white border border-stone-200 text-stone-800 placeholder-stone-400 px-2 py-1.5 rounded-lg text-xs focus:ring-[#1B4332] focus:ring-1 text-center focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-between items-center gap-2">
+              <select
+                value={customItemDept}
+                onChange={(e) => setCustomItemDept(e.target.value as GroceryItem["department"])}
+                className="bg-white border border-stone-200 text-stone-700 rounded-lg px-2 py-1.5 text-xs focus:outline-none"
+              >
+                <option value="World Groceries">World Groceries</option>
+                <option value="Halal Butcher">Halal Butcher</option>
+                <option value="Fresh Produce">Fresh Produce</option>
+                <option value="Spices & Grains">Spices & Grains</option>
+                <option value="Homeware">Homeware</option>
+              </select>
+
+              <button
+                type="submit"
+                className="bg-[#1B4332] hover:bg-[#153427] text-white rounded-lg px-3 py-1.5 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add
+              </button>
+            </div>
+          </form>
+
+          {/* Shopping Checklist Grid grouped by Department */}
+          <div className="mt-6 space-y-5 max-h-[380px] overflow-y-auto pr-1">
+            
+            {shoppingList.length === 0 ? (
+              <div className="text-center py-12 text-stone-400">
+                <p className="font-semibold text-xs uppercase tracking-widest text-stone-300">Your Basket is Empty</p>
+                <p className="text-[11px] mt-1 max-w-xs mx-auto text-stone-400 leading-normal">
+                  Browse products in the stock aisles, customize cuts at the butcher, or generate a recipe to fill your basket!
+                </p>
+              </div>
+            ) : (
+              Object.entries(groupedList).map(([dept, items]) => {
+                const typedItems = items as GroceryItem[];
+                const colors = DEPARTMENT_COLORS[dept as GroceryItem["department"]];
+                return (
+                  <div key={dept} className="space-y-2">
+                    {/* Dept header line */}
+                    <div className="flex items-center justify-between border-b border-stone-100 pb-1">
+                      <span className={`text-[10px] font-bold uppercase tracking-widest ${colors.text}`}>
+                        {dept}
+                      </span>
+                      <span className="text-[9px] text-stone-400 font-mono">
+                        {typedItems.filter(item => !item.completed).length} active
+                      </span>
+                    </div>
+
+                    {/* Department list items */}
+                    <div className="space-y-1.5">
+                      {typedItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border transition text-xs ${
+                            item.completed
+                              ? "bg-stone-50 border-stone-200/50 opacity-50 line-through"
+                              : "bg-white border-stone-100 shadow-sm"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                            <button
+                              onClick={() => toggleItemCompleted(item.id)}
+                              className="text-stone-400 hover:text-[#1B4332] transition flex-shrink-0 cursor-pointer"
+                            >
+                              {item.completed ? (
+                                <CheckSquare className="w-4 h-4 text-[#1B4332]" />
+                              ) : (
+                                <Square className="w-4 h-4" />
+                              )}
+                            </button>
+
+                            <div className="truncate">
+                              <p className={`font-semibold text-stone-800 ${item.completed ? "text-stone-400" : ""}`}>
+                                {item.name}
+                              </p>
+                              <div className="flex items-center gap-2 text-[10px] text-stone-400 mt-0.5">
+                                <span>Qty: {item.quantity}</span>
+                                {item.addedFromRecipe && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="italic text-[#c39262] truncate">Src: {item.addedFromRecipe}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Controls */}
+                          <div className="flex items-center gap-2 ml-2">
+                            {!item.completed && item.estimatedPrice && (
+                              <span className="font-mono text-[11px] font-bold text-stone-500">
+                                ~£{item.estimatedPrice.toFixed(2)}
+                              </span>
+                            )}
+                            <button
+                              onClick={() => deleteItem(item.id)}
+                              className="text-stone-300 hover:text-red-700 p-1 rounded transition hover:bg-stone-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+          </div>
+
+          {/* Footer Summary of Shopping List */}
+          {shoppingList.length > 0 && (
+            <div className="mt-6 pt-4 border-t border-stone-100">
+              <div className="flex justify-between items-baseline mb-3">
+                <span className="text-stone-500 text-xs font-semibold">Estimated Total Cost:</span>
+                <span className="text-[#1B4332] font-mono font-bold text-xl">£{totalBasketCost.toFixed(2)}</span>
+              </div>
+
+              {/* Utility Row button controls */}
+              <div className="flex gap-2 mb-4">
+                <button
+                  onClick={clearCompletedItems}
+                  className="flex-1 bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-bold uppercase tracking-wider py-2 rounded-lg transition text-center cursor-pointer"
+                >
+                  Clear Done
+                </button>
+                <button
+                  onClick={clearAllItems}
+                  className="flex-1 bg-stone-50 hover:bg-red-50 hover:text-red-800 text-stone-400 text-[10px] font-bold uppercase tracking-wider py-2 rounded-lg transition text-center cursor-pointer border border-stone-100"
+                >
+                  Clear All
+                </button>
+              </div>
+
+              <div id="print-share-controls" className="flex gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="flex-1 select-none border border-stone-200 hover:border-[#1B4332] hover:text-[#1B4332] text-stone-600 rounded-xl px-3 py-2.5 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print Ticket
+                </button>
+                
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(
+                      `My Global Bazaar Manchester Shopping Ticket:\n` + 
+                      shoppingList.map((item, i) => `${i+1}. [${item.completed ? 'X' : ' '}] ${item.name} (${item.quantity})`).join('\n')
+                    );
+                    triggerAlert("Ticket copied to clipboard! Share on WhatsApp!");
+                  }}
+                  className="bg-[#1B4332] hover:bg-opacity-95 text-white rounded-xl px-4 py-2.5 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> Copy Ticket
+                </button>
+              </div>
+
+              <div className="mt-4 p-2.5 bg-red-50 rounded-xl border border-red-200/60 text-[10px] text-red-800 flex items-start gap-2">
+                <Check className="w-3.5 h-3.5 text-red-700 mt-0.5 flex-shrink-0" />
+                <p className="leading-relaxed font-medium">
+                  Established in 2009. Community-focused and committed to providing fresh, affordable, and authentic produce. Our entire store is Halal-certified throughout.
+                </p>
+              </div>
+            </div>
+          )}
+
+        </section>
+      </main>
+
+      {/* 5. DUSTY GOLD FEATURES FOOTER BAR */}
+      <footer id="features-footer" className="bg-white border-t border-stone-200/70 px-4 md:px-10 py-8 mt-12 grid grid-cols-2 md:grid-cols-4 gap-6 items-center">
+        <div className="flex gap-3 items-center">
+          <div className="w-10 h-10 rounded-full bg-[#FAF9F6] flex items-center justify-center border border-[#E9EDC9]">
+            <span className="text-[#1B4332] font-bold">01</span>
+          </div>
+          <div>
+            <h5 className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">Address</h5>
+            <p className="text-xs font-semibold">88-94 Stretford Rd</p>
+          </div>
+        </div>
+        
+        <div className="flex gap-3 items-center">
+          <div className="w-10 h-10 rounded-full bg-[#FAF9F6] flex items-center justify-center border border-[#E9EDC9]">
+            <span className="text-[#1B4332] font-bold">02</span>
+          </div>
+          <div>
+            <h5 className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">Freshness</h5>
+            <p className="text-xs font-semibold">Express Shipments 24/7</p>
+          </div>
+        </div>
+
+        <div className="flex gap-3 items-center">
+          <div className="w-10 h-10 rounded-full bg-[#FAF9F6] flex items-center justify-center border border-[#E9EDC9]">
+            <span className="text-[#1B4332] font-bold">03</span>
+          </div>
+          <div>
+            <h5 className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">In-house Expert</h5>
+            <p className="text-xs font-semibold">Professional Halal Butchers</p>
+          </div>
+        </div>
+
+        <div className="flex gap-3 items-center">
+          <div className="w-10 h-10 rounded-full bg-[#FAF9F6] flex items-center justify-center border border-[#E9EDC9]">
+            <span className="text-[#1B4332] font-bold">04</span>
+          </div>
+          <div>
+            <h5 className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">Catalog</h5>
+            <p className="text-xs font-semibold">Over 80 Countries Sourced</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* ADDITIONAL BRANDING FOOTER */}
+      <div className="bg-[#1B4332] text-stone-300 text-center py-4 text-[11px] border-t border-emerald-950 font-medium">
+        <p>© 2026 Global Bazaar Manchester. All rights reserved. Made in Hulme, UK.</p>
+      </div>
+
+      {/* 6. FIND OUR STORE DIALOG MODAL */}
+      <AnimatePresence>
+        {showLocationModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-3xl border border-stone-200 max-w-lg w-full p-6 md:p-8 shadow-2xl relative"
+            >
+              <button 
+                onClick={() => setShowLocationModal(false)}
+                className="absolute top-4 right-4 text-stone-400 hover:text-stone-800 p-1 rounded-full hover:bg-stone-100 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <h3 className="text-xl font-extrabold text-[#1B4332] flex items-center gap-2 mb-2">
+                <MapPin className="w-5 h-5 text-[#D4A373]" />
+                Store Location & Directions
+              </h3>
+              <p className="text-stone-500 text-xs mb-6">
+                Visit us in Hulme, Manchester for the ultimate multi-ethnic grocery shopping experience with free customer parking.
+              </p>
+
+              <div className="space-y-4 text-xs text-stone-700">
+                <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 space-y-2">
+                  <div className="flex gap-2 items-start">
+                    <MapPin className="w-4 h-4 text-[#1B4332] flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-stone-800">Physical Address</p>
+                      <p>88-94 Stretford Road, Hulme, Manchester, M15 5TQ, United Kingdom</p>
+                      <span className="text-[10px] text-stone-400 block mt-1">Established in Manchester, 2009</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 space-y-2">
+                  <p className="font-bold text-stone-800 flex items-center gap-1 mb-2">
+                    <Clock className="w-3.5 h-3.5 text-[#1B4332]" />
+                    Opening Hours
+                  </p>
+                  <div className="space-y-1.5 font-medium text-stone-600">
+                    <div className="flex justify-between border-b border-stone-200/50 pb-1">
+                      <span>Monday — Friday</span>
+                      <span className="font-semibold text-stone-900">8:00 AM — 9:00 PM</span>
+                    </div>
+                    <div className="flex justify-between border-b border-stone-200/50 pb-1">
+                      <span>Saturday</span>
+                      <span className="font-semibold text-[#1B4332]">7:30 AM — 9:30 PM</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Sunday</span>
+                      <span className="font-semibold text-stone-900">9:00 AM — 8:00 PM</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-stone-50 rounded-2xl border border-stone-100 space-y-2">
+                  <p className="font-bold text-[#1B4332] flex items-center gap-1">
+                    <ParkingCircle className="w-4 h-4 text-[#D3A373]" />
+                    Customer Parking
+                  </p>
+                  <p className="leading-relaxed">
+                    We offer a <strong>free secure on-site car park</strong> for all of our customers directly behind the main superstore building. Safe and spacious!
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6">
+                <button
+                  onClick={() => setShowLocationModal(false)}
+                  className="w-full bg-[#1B4332] hover:bg-[#133024] text-white py-3 rounded-xl font-bold uppercase tracking-wider text-xs transition active:scale-95 cursor-pointer"
+                >
+                  Done, close map details
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}
